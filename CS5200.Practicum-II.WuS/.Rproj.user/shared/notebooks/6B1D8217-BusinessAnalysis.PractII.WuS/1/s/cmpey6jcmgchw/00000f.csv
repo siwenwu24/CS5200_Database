@@ -1,0 +1,5 @@
+"0","ggplot(units_top, aes(x = year, y = total_units, color = country)) +"
+"0","  geom_line(size = 1.2) +"
+"0","  geom_point(size = 2) +"
+"0","  labs(title = ""Top 5 Countries by Units Sold Over Time"", x = ""Year"", y = ""Units"") +"
+"0","  theme_minimal()"

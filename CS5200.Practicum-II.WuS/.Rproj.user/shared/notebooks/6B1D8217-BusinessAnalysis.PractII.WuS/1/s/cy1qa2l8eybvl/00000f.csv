@@ -1,0 +1,7 @@
+"0","ggplot(revenue_top, aes(x = year, y = total_revenue, color = country)) +"
+"0","  geom_line(size = 1.2) +"
+"0","  geom_point(size = 2) +"
+"0","  labs(title = ""Top 5 Countries by Revenue Over Time"", x = ""Year"", y = ""Revenue"") +"
+"0","  theme_minimal()"
+"2","Warning: Using `size` aesthetic for lines was deprecated in ggplot2 3.4.0.
+Please use `linewidth` instead."

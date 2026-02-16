@@ -1,0 +1,185 @@
+---
+title: 'ASSIGNMENT 12.1: Explore Data Warehouses'
+author: "Siwen Wu"
+date: "Spring 2025"
+output: pdf_document
+---
+
+##### Sources Acknowledgement: I've used ChatGPT to refine my answers for Question 1 & 2 and the visualizations for Question 5.
+
+# Question 1
+
+### 1. Use of Fact Tables and Star Schemas in Data Warehouses
+
+(1) Fact Tables: Fact tables are the core of the star schema in a data warehouse. They are heavily populated with quantitative, aggregated, or pre-computed data that represents facts or measurable events. They often join data from multiple operational tables during the ETL (Extract, Transform, Load) process and contain aggregated data to support quick retrieval.
+
+(2) Star Schemas: A star schema consists of a single fact table at the center, connected to multiple dimension tables. This layout simplifies queries by reducing complex joins.
+
+### Transactional Databases and OLAP
+
+(1) Transactional databases: are designed for OLTP (Online Transaction Processing), where the focus is on high-frequency inserts, updates, and deletes.These databases are normalized to reduce redundancy and maintain data consistency.
+
+(2) Not Ideal for OLAP: They aren’t optimized for large-scale aggregations and analysis, which makes them slower for OLAP workloads.
+
+### Relational Databases with Star Schemas vs. NoSQL
+
+(1) Relational Advantage: They enforce a strict schema for consistent, structured data, support pre-aggregated data, and work well with BI tools.
+
+(2) NoSQL Limitation: NoSQL systems handle unstructured data well but lack the built-in structure and query consistency needed for efficient, pre-aggregated analytics.
+
+
+# Question 2: Data Warehouse, Data Mart, and Data Lake
+
+**Data Warehouse:**
+A centralized repository for structured data from multiple sources, optimized for analytics and reporting.
+Data is cleaned, transformed, and organized into schemas (e.g., star schemas).
+
+Example: A bank uses a data warehouse to generate financial reports and analyze customer transactions.
+
+**Data Mart:**
+A smaller, focused subset of a data warehouse designed for a specific department or business unit.
+Contains only the data relevant to its intended users, making queries faster and simpler.
+
+Example: The sales department uses a data mart to track monthly sales targets and performance metrics.
+
+**Data Lake:**
+A repository for storing raw, unstructured, or semi-structured data in its native format.
+Ideal for exploration, machine learning, and big data processing because it does not require upfront transformation.
+
+Example: A video streaming platform stores raw user activity logs in a data lake for predictive analytics.
+
+### Video Resource
+[Video: Database vs Data Warehouse vs Data Lake | What is the Difference?](https://www.youtube.com/watch?v=-bSkREem8dM&pp=ygUmZGF0YSB3YXJlaG91c2UgZGF0YSBtYXJ0IGFuZCBkYXRhIGxha2U%3D)
+
+
+# Question 3: Fact Table Design for Sakila Database
+
+### Analytics Problem
+My goal here is to analyze rental revenue trends over time and staff performance.
+This analysis helps optimize operations by understanding which time periods, staff, and customer segments are performing best.
+
+### Fact Table: Rental Facts
+|    Column Name    |  Type        | Description                           |
+|-------------------|--------------|---------------------------------------|
+| rental_id (PK)    | INTEGER      | Primary key linking to rental table   |
+| rental_date (FK)  | TIMESTAMP    | Date of rental (time dimension)       |
+| staff_id (FK)     | INTEGER      | Staff handling the rental (dimension) |
+| customer_id (FK)  | INTEGER      | Customer renting the movie (dimension)|
+| rental_revenue    | NUMERIC(5,2) | Rental revenue                        |
+| rental_count      | INTEGER      | Total number of rentals               |
+
+#### Justification
+- Time-Series Analysis:
+The **rental_date** column allows aggregating revenue by time periods (e.g., weeks, months, years) for trend analysis.
+
+- Performance Measurement:
+The **staff_id** enables tracking of staff productivity and identifying top performers.
+The **customer_id** helps evaluate customer behavior and frequency of rentals.
+
+- Revenue and Volume Tracking:
+The **rental_revenue** column supports calculating total and average rental revenue over specific timeframes.
+The **rental_count** reflects how many rentals occurred within the same grouping, which is important for understanding operational volume.
+
+The Rental Facts table would link to the following dimension tables:
+Staff: **staff_id** connects to the staff table to provide information about employees.
+Customer: **customer_id** links to the customer table to analyze customer profiles and behavior.
+Time: **rental_date** acts as the time dimension for trends and seasonal analysis.
+
+
+# Question 4: Creating and Populating the Fact Table in SQLite
+```{r}
+# Eventually I chose a "One Big Table" design for simplicity, including all necessary data 
+# (keys and metrics) in the RentalFacts table. While more flexible dimension tables 
+# (e.g., for Staff, Customer, and Time) could be used, this approach avoids joins 
+# and is sufficient for the current analytics goals.
+
+# Load required libraries
+library(DBI)
+library(RSQLite)
+
+# Connect to the original Sakila database
+sakila_conn <- dbConnect(RSQLite::SQLite(), "sakila.db")
+
+# Connect to the new OLAP database
+olap_conn <- dbConnect(RSQLite::SQLite(), "SakilaOLAP.db")
+
+# Fetch data from sakila.db
+rental_data <- dbGetQuery(sakila_conn, "
+  SELECT 
+    r.rental_id,
+    r.return_date AS rental_date,
+    r.staff_id,
+    r.customer_id,
+    SUM(p.amount) AS rental_revenue,  
+    COUNT(*) AS rental_count          
+  FROM rental r
+  JOIN payment p ON r.rental_id = p.rental_id
+  WHERE r.return_date IS NOT NULL
+  GROUP BY r.rental_date, r.staff_id, r.customer_id;
+")
+
+# Insert data into SakilaOLAP.db
+
+# Drop the RentalFacts table if it exists (useful for re-running the code)
+dbExecute(olap_conn, "DROP TABLE IF EXISTS RentalFacts;")
+
+# Create the RentalFacts table with the specified schema:
+dbExecute(olap_conn, "
+  CREATE TABLE RentalFacts (
+      rental_id INTEGER PRIMARY KEY, 
+      rental_date TIMESTAMP, 
+      staff_id INTEGER, 
+      customer_id INTEGER, 
+      rental_revenue NUMERIC(5,2), 
+      rental_count INTEGER
+  );
+")
+
+# Write the extracted data into the RentalFacts table
+dbWriteTable(olap_conn, "RentalFacts", rental_data, append = TRUE, row.names = FALSE)
+
+# Verify the data in the RentalFacts table
+dbGetQuery(olap_conn, "SELECT * FROM RentalFacts LIMIT 5;")
+```
+
+# Question 5: Analytics Question and Visualization
+
+### Question: What is the number of rentals for each month?
+```{r}
+# Load required libraries
+library(DBI)
+library(RSQLite)
+library(ggplot2)
+
+# Connect to the new OLAP database
+olap_conn <- dbConnect(RSQLite::SQLite(), "SakilaOLAP.db")
+
+# Query: Get the rental_count for each month
+monthly_avg <- dbGetQuery(olap_conn, "
+  SELECT 
+    strftime('%Y-%m', DATE(rental_date)) AS month,
+    SUM(rental_count) AS rental_count
+  FROM RentalFacts
+  GROUP BY month
+  ORDER BY month;
+")
+
+# Display the results
+print(monthly_avg)
+
+# Visualization
+ggplot(monthly_avg, aes(x = month, y = rental_count)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  labs(title = "Total Number of Rentals per Month",
+       x = "Month (YYYY-MM)",
+       y = "Rental Count") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+
+# Close the database connection
+dbDisconnect(olap_conn)
+```
+
+
+

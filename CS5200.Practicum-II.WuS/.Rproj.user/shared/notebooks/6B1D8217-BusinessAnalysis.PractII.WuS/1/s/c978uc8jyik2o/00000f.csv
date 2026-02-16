@@ -1,0 +1,7 @@
+"0","# Retrieve min and max years for labeling and filtering"
+"0","range_years <- dbGetQuery(mysql_conn, """
+"0","  SELECT MIN(year) AS min_year, MAX(year) AS max_year FROM fact_sales"
+"0","  WHERE year IS NOT NULL;"")"
+"0",""
+"0","min_year <- range_years$min_year[1]"
+"0","max_year <- range_years$max_year[1]"

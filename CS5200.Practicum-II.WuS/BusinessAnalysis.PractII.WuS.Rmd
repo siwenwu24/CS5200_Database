@@ -1,0 +1,414 @@
+---
+title: "Analysis of Film and Music Sales for Media Distributors, Inc."
+subtitle: "Prepared by Oakland Partners"
+author: "Siwen Wu"
+date: "Spring 2025 Semester"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: false
+    theme: paper
+    highlight: tango
+    code_folding: hide
+---
+
+```{r setup, include=FALSE, message=FALSE, warning=FALSE}
+# Load necessary libraries
+library(DBI)
+library(RMySQL)
+library(ggplot2)
+library(knitr)
+library(kableExtra)
+```
+
+```{r connect, include=FALSE, message=FALSE, warning=FALSE}
+mysql_conn <- dbConnect(RMySQL::MySQL(),
+  dbname = "cs5200",
+  host = "cs5200-mysql.c9ek446e4076.us-east-2.rds.amazonaws.com",
+  port = 3306,
+  user = "admin",
+  password = "IC2Mz8ciBEpgdOyo810M")
+```
+
+# 1 Background
+Media Distributors, Inc. is a Wichita, KY based distributor and seller of films and music for commercial purposes. For the past few years, it has managed its film and music sales separately using different applications. This division is historical as Media Distributors started distributing films and then acquired SoundMania about two years ago. As the two distribution channels were different, CTO Alvin Coelho made the decision not to integrate SoundMania’s information systems and database with those of Media Distributors. This has not been a problem until now; however, Media Distributors intends to make itself available for acquisition. To that end, an integrated view of the business, particularly sales, is needed.
+
+This report provides key sales, revenue, and customer metrics to showcase Media Distributors business. The analysis provided is based on data from a custom-built datamart containing data extracted from two operational databases.
+
+# 2 Key Business Metrics
+This section provides key revenue and customer information segmented by time, country, and business unit. Revenue numbers are in US$.
+
+
+# 2.1 Sales Revenue
+
+```{r top-year-and-countries, echo=FALSE, message=FALSE, warning=FALSE}
+# Get recent two years
+recent_years <- dbGetQuery(mysql_conn, "
+  SELECT DISTINCT year FROM fact_sales
+  WHERE year IS NOT NULL
+  ORDER BY year DESC
+  LIMIT 2;
+")
+year1 <- recent_years$year[1]  # Most recent
+year2 <- recent_years$year[2]  # Second most recent
+
+
+# Retrieve min year 
+range_years <- dbGetQuery(mysql_conn, "
+  SELECT MIN(year) AS min_year FROM fact_sales
+  WHERE year IS NOT NULL;")
+min_year <- range_years$min_year[1]
+
+
+# Best year overall by total revenue
+best_year <- dbGetQuery(mysql_conn, "
+  SELECT year, ROUND(SUM(revenue), 2) AS total
+  FROM fact_sales
+  GROUP BY year
+  ORDER BY total DESC
+  LIMIT 1;")
+
+# Top 2 countries in the best year
+top_latest <- dbGetQuery(mysql_conn, sprintf("
+  SELECT c.country, SUM(f.revenue) AS total
+  FROM fact_sales f
+  JOIN dim_customer c ON f.customer_id = c.customer_id
+  WHERE f.year = %d
+  GROUP BY c.country
+  ORDER BY total DESC
+  LIMIT 2;", best_year$year))
+```
+
+The year with the most sales was **`r best_year$year`** with a total revenue across both business units of **$`r format(best_year$total, big.mark = ",")`**. The country with the most sales was **`r top_latest$country[1]`** with total sales across both business units in `r best_year$year` of **$`r format(top_latest$total[1], big.mark = ",")`**. It was followed by the **`r top_latest$country[2]`** with **$`r format(top_latest$total[2], big.mark = ",")`**.
+
+The table below shows sales revenue by country and ordered by total sales for the two most recent years, `r year2` and `r year1`. The table is restricted to the top five countries with the most sales. The column ‘Total’ in the table represents the total for all years for which there is data and not just the past two years.
+
+
+```{r table-revenue-top5, echo=FALSE, warning=FALSE}
+# Query top 5 countries by revenue for recent two years
+query <- sprintf("
+  SELECT c.country,
+         SUM(CASE WHEN year = %d THEN f.revenue ELSE 0 END) AS revenue_%d,
+         SUM(CASE WHEN year = %d THEN f.revenue ELSE 0 END) AS revenue_%d,
+         SUM(f.revenue) AS total
+  FROM fact_sales f
+  JOIN dim_customer c ON f.customer_id = c.customer_id
+  GROUP BY c.country
+  ORDER BY total DESC
+  LIMIT 5;", year2, year2, year1, year1)
+
+revenue_top5 <- dbGetQuery(mysql_conn, query)
+
+# Format the table
+colnames(revenue_top5) <- c("Country", as.character(year2), as.character(year1), "Total (All Years)")
+kable(revenue_top5, caption = "Total Revenue For Top Five Countries For Most Recent Two Years") %>%
+  add_header_above(c(" " = 1, "Revenue Per Year" = 2, " " = 1)) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed", "responsive"), full_width = TRUE)
+```
+
+The table below shows the revenue broken down by quarter for the top five countries. It shows the total revenue for each quarter across all business units and years. So, for example, the column “Q1” is the total sales for music and film for all years for which there is data, which is from **`r min_year`** to **`r year1`**.
+
+```{r revenue-quarterly, echo=FALSE, warning=FALSE}
+# Query revenue totals by quarter and compute average of quarters
+query <- sprintf("
+  SELECT c.country AS Country,
+         SUM(CASE WHEN f.quarter = 1 THEN f.revenue ELSE 0 END) AS Q1,
+         SUM(CASE WHEN f.quarter = 2 THEN f.revenue ELSE 0 END) AS Q2,
+         SUM(CASE WHEN f.quarter = 3 THEN f.revenue ELSE 0 END) AS Q3,
+         SUM(CASE WHEN f.quarter = 4 THEN f.revenue ELSE 0 END) AS Q4,
+         ROUND((
+           SUM(CASE WHEN f.quarter = 1 THEN f.revenue ELSE 0 END) +
+           SUM(CASE WHEN f.quarter = 2 THEN f.revenue ELSE 0 END) +
+           SUM(CASE WHEN f.quarter = 3 THEN f.revenue ELSE 0 END) +
+           SUM(CASE WHEN f.quarter = 4 THEN f.revenue ELSE 0 END)
+         ) / 4, 2) AS Average
+  FROM fact_sales f
+  JOIN dim_customer c ON f.customer_id = c.customer_id
+  WHERE f.year BETWEEN %d AND %d
+  GROUP BY c.country
+  ORDER BY SUM(f.revenue) DESC
+  LIMIT 5;", min_year, year1)
+
+quarterly_revenue <- dbGetQuery(mysql_conn, query)
+
+# Format the table
+header_label <- sprintf("Quarterly Revenue %d to %d", min_year, year1)
+
+kable(quarterly_revenue, caption = "Cumulative and Average Quarterly Revenue") %>%
+ add_header_above(setNames(c(6), header_label)) %>% 
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed", "responsive"), full_width = TRUE)
+```
+
+
+# 2.2 Customer Distribution
+
+```{r customer-summary, echo=FALSE, warning=FALSE}
+# Get total number of customers
+total_customers <- dbGetQuery(mysql_conn, "SELECT COUNT(*) AS n FROM dim_customer")$n
+
+# Get number of countries
+country_count <- dbGetQuery(mysql_conn, "SELECT COUNT(DISTINCT country) AS c FROM dim_customer")$c
+
+# Get top 3 countries by customer count
+top_countries <- dbGetQuery(mysql_conn, "
+  SELECT country, COUNT(*) AS total
+  FROM dim_customer
+  GROUP BY country
+  ORDER BY total DESC
+  LIMIT 3;")
+```
+
+Across both business units, there are **`r format(total_customers, big.mark = ",")`** customers in **`r country_count`** different countries, with the majority of customers in **`r top_countries$country[1]`**, **`r top_countries$country[2]`**, and **`r top_countries$country[3]`**.
+
+
+```{r customer-by-type, echo=FALSE, warning=FALSE}
+# Query top 5 countries by number of customers, split by business type
+query <- ("
+  SELECT country as Country,
+         SUM(CASE WHEN type = 'film' THEN 1 ELSE 0 END) AS Film,
+         SUM(CASE WHEN type = 'music' THEN 1 ELSE 0 END) AS Music,
+         COUNT(*) AS Total
+  FROM dim_customer
+  GROUP BY country
+  ORDER BY Total DESC
+  LIMIT 5;
+")
+
+customer_by_type <- dbGetQuery(mysql_conn, query)
+
+# Format the table
+kable(customer_by_type, caption = "Customers by Business Unit") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed", "responsive"), full_width = TRUE)
+```
+
+
+# 2.3 Film vs Music Revenue
+Sales fluctuate over time and the table below shows total revenue per month for the years for which we have data.
+
+```{r revenue-by-unit-year, echo=FALSE, warning=FALSE}
+# Query yearly revenue by business unit
+revenue_by_type_year <- dbGetQuery(mysql_conn, "
+  SELECT sale_type,
+         year,
+         ROUND(SUM(revenue), 2) AS total
+  FROM fact_sales
+  WHERE year IS NOT NULL
+  GROUP BY sale_type, year
+  ORDER BY sale_type, year;
+")
+
+# Extract all unique years
+all_years <- sort(unique(revenue_by_type_year$year))
+
+# Initialize result matrix (numeric only)
+types <- unique(revenue_by_type_year$sale_type)
+result_matrix <- matrix(0, nrow = length(types), ncol = length(all_years))
+rownames(result_matrix) <- types
+colnames(result_matrix) <- as.character(all_years)
+
+# Fill the matrix
+for (i in seq_len(nrow(revenue_by_type_year))) {
+  row <- revenue_by_type_year[i, ]
+  result_matrix[row$sale_type, as.character(row$year)] <- row$total
+}
+
+# Convert to data frame and add Total column
+df <- as.data.frame(result_matrix)
+df$Total <- round(rowSums(df), 2)
+df <- cbind(`Business Unit` = rownames(df), df)
+rownames(df) <- NULL
+
+# Format the table
+kable(df, caption = "Revenue by year and business unit") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed", "responsive"), full_width = TRUE)
+```
+
+The graph below illustrates the quarterly growth of the film and music business over the past years for which we have data.
+
+```{r revenue-linechart-by-quarter, echo=FALSE, warning=FALSE, message=FALSE}
+# Query quarterly revenue by sale_type
+quarterly_rev <- dbGetQuery(mysql_conn, "
+  SELECT 
+    year,
+    quarter,
+    sale_type,
+    ROUND(SUM(revenue), 2) AS revenue
+  FROM fact_sales
+  GROUP BY year, quarter, sale_type
+  ORDER BY year, quarter;
+")
+
+# Create a quarter label
+quarterly_rev$label <- paste(quarterly_rev$year, paste0('Q', quarterly_rev$quarter))
+
+# Ensure label order for x-axis
+quarterly_rev$label <- factor(quarterly_rev$label, levels = unique(quarterly_rev$label))
+
+# Plot
+ggplot(quarterly_rev, aes(x = label, y = revenue, color = sale_type, group = sale_type)) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  labs(title = "Revenue Comparison by Business Unit",
+       x = "Quarter",
+       y = "Revenue ($)",
+       color = "Product") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5), 
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+
+In terms of units sold, the table below sheds light on this by country and by business unit.
+
+
+```{r units-by-country-3yr, echo=FALSE, warning=FALSE}
+# Step 1: Get the last 3 years with data
+last_3_years_query <- "
+  SELECT DISTINCT year 
+  FROM fact_sales 
+  WHERE year IS NOT NULL 
+  ORDER BY year DESC 
+  LIMIT 3;"
+last_3_years <- sort(dbGetQuery(mysql_conn, last_3_years_query)$year)
+
+# Step 2: Top 3 countries by total units
+top_countries_query <- sprintf("
+  SELECT c.country, SUM(f.units) AS total_units
+  FROM fact_sales f
+  JOIN dim_customer c ON f.customer_id = c.customer_id
+  WHERE f.year IN (%d, %d, %d)
+  GROUP BY c.country
+  ORDER BY total_units DESC
+  LIMIT 3;",
+  last_3_years[1], last_3_years[2], last_3_years[3]
+)
+top3_country <- dbGetQuery(mysql_conn, top_countries_query)$country
+
+# Step 3: Get units sold by year, quarter, and country
+unit_data_query <- sprintf("
+  SELECT c.country, f.year, f.quarter, SUM(f.units) AS units
+  FROM fact_sales f
+  JOIN dim_customer c ON f.customer_id = c.customer_id
+  WHERE f.year IN (%d, %d, %d) AND c.country IN ('%s', '%s', '%s')
+  GROUP BY c.country, f.year, f.quarter;",
+  last_3_years[1], last_3_years[2], last_3_years[3],
+  top3_country[1], top3_country[2], top3_country[3]
+)
+unit_data <- dbGetQuery(mysql_conn, unit_data_query)
+
+# Step 4: Build rows
+all_rows <- list()
+for (cty in top3_country) {
+  for (q in 1:4) {
+    row <- list(country = cty, quarter = paste0("Q", q))
+    year_vals <- c()
+    for (yr in last_3_years) {
+      val <- unit_data$units[unit_data$country == cty & unit_data$year == yr & unit_data$quarter == q]
+      v <- ifelse(length(val) == 0, 0, val)
+      row[[as.character(yr)]] <- v
+      year_vals <- c(year_vals, v)
+    }
+    row[["Total"]] <- sum(year_vals)
+    row[["Average"]] <- round(mean(year_vals), 2)
+    all_rows[[length(all_rows) + 1]] <- row
+  }
+  # Add Total & Average summary rows per country
+  total_row <- list(country = cty, quarter = "Total")
+  avg_row <- list(country = cty, quarter = "Average")
+  total_vals <- c()
+  avg_vals <- c()
+  for (yr in last_3_years) {
+    vals <- unit_data$units[unit_data$country == cty & unit_data$year == yr]
+    tval <- ifelse(length(vals) > 0, sum(vals), 0)
+    aval <- ifelse(length(vals) > 0, round(mean(vals), 2), 0)
+    total_row[[as.character(yr)]] <- tval
+    avg_row[[as.character(yr)]] <- aval
+    total_vals <- c(total_vals, tval)
+    avg_vals <- c(avg_vals, aval)
+  }
+  total_row[["Total"]] <- sum(total_vals)
+  total_row[["Average"]] <- round(mean(total_vals), 2)
+  avg_row[["Total"]] <- sum(avg_vals)
+  avg_row[["Average"]] <- round(mean(avg_vals), 2)
+
+  all_rows[[length(all_rows) + 1]] <- total_row
+  all_rows[[length(all_rows) + 1]] <- avg_row
+}
+
+# Step 5: Assemble final data frame and fix column names
+unit_table <- do.call(rbind, lapply(all_rows, as.data.frame))
+colnames(unit_table) <- c("Country", "Quarter", as.character(last_3_years), "Total", "Average")
+
+# Step 6: Display the table using kableExtra
+kable(unit_table, caption = "Number of units sold by country and business unit for past three years.") %>%
+  add_header_above(c(" " = 2, "Years" = 3, " " = 2)) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"), full_width = TRUE) %>%
+  row_spec(which(unit_table$Quarter == "Total" | unit_table$Quarter == "Average"), bold = TRUE)
+
+```
+
+# 3 Summary and Recommendations
+
+```{r summary-and-recommendations, echo=FALSE, message=FALSE, warning=FALSE}
+# Retrieve dynamic data for summary
+year_range <- dbGetQuery(mysql_conn, "
+  SELECT MIN(year) AS start_year, MAX(year) AS end_year 
+  FROM fact_sales 
+  WHERE year IS NOT NULL;")
+start_year <- year_range$start_year[1]
+end_year <- year_range$end_year[1]
+
+total_revenue <- dbGetQuery(mysql_conn, "
+  SELECT ROUND(SUM(revenue), 2) AS total 
+  FROM fact_sales;")$total[1]
+
+total_customers <- dbGetQuery(mysql_conn, "
+  SELECT COUNT(*) AS total 
+  FROM dim_customer;")$total[1]
+
+distinct_countries <- dbGetQuery(mysql_conn, "
+  SELECT COUNT(DISTINCT country) AS total 
+  FROM dim_customer;")$total[1]
+
+top3_country_text <- dbGetQuery(mysql_conn, "
+  SELECT country 
+  FROM dim_customer 
+  GROUP BY country 
+  ORDER BY COUNT(*) DESC 
+  LIMIT 3;")$country
+
+top3_text <- paste(top3_country_text, collapse = ", ")
+```
+
+
+Based on the available data, the analysis of *Media Distributors, Inc.*’s film and music sales reveals a robust revenue generation pattern, with `r top3_country_text[1]` and `r top3_country_text[2]` emerging as the primary contributors to the company’s total sales.
+
+Between **`r start_year`** and **`r end_year`**, sales peaked in **`r end_year`**, with total revenue reaching **$`r format(total_revenue, big.mark = ",")`** across both business units.  
+Music and film sales contribute almost equally to revenue, but sales patterns fluctuate by quarter and geography.  
+The customer base is concentrated in **`r top3_text`**, which also serve as the top-performing markets.
+
+Despite these strengths, *Media Distributors, Inc.* faces challenges related to its siloed information systems.  
+With plans for acquisition, the company must present a cohesive and integrated business view to appeal to potential buyers.  
+With nearly **`r format(total_customers, big.mark = ",")`** customers across **`r distinct_countries`** countries, *Media Distributors* should invest in customer relationship management (CRM) tools to personalize outreach and foster loyalty.  
+Segmenting customers by preferences (film or music) and spending habits can optimize targeting.
+
+
+```{r disconnect, include=FALSE, message=FALSE, warning=FALSE}
+dbDisconnect(mysql_conn)
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+

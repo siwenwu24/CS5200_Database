@@ -1,0 +1,223 @@
+---
+title: "ASSIGNMENT 06.1"
+author: "Siwen Wu"
+subtitle: Query a Database with SQL
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r connect2DB, echo=F, warning=F}
+library(RSQLite)
+
+dbfile = "OrdersDB.sqlitedb.db"
+
+dbcon <- dbConnect(RSQLite::SQLite(), dbfile)
+```
+
+```{r, echo=F, warning=F, results='hide'}
+dbExecute(dbcon, "PRAGMA foreign_keys = ON")
+```
+
+1. What are the names and contacts of all suppliers, sorted by contact name?
+```{sql, connection=dbcon}
+SELECT SupplierName
+      ,ContactName
+FROM Suppliers
+ORDER BY ContactName
+LIMIT 10;
+```
+
+2. What are the number of suppliers for each country? List the country and the number of suppliers renamed to 'NumSuppliers'.
+```{sql, connection=dbcon}
+SELECT Country
+      ,COUNT(DISTINCT SupplierID) AS NumSuppliers
+FROM Suppliers
+GROUP BY Country
+LIMIT 10;
+```
+
+3. List the number of orders by customer ID and name, ordered from most to least, restricted to those customers who have placed at least one order.
+```{sql, connection=dbcon}
+SELECT c.CustomerID
+      ,c.CustomerName
+      ,COUNT(o.OrderID) AS OrderCount
+FROM Customers c
+JOIN Orders o ON c.CustomerID = o.CustomerID
+GROUP BY c.CustomerID
+HAVING OrderCount > 0
+ORDER BY OrderCount ASC;
+LIMIT 10;
+```
+
+4. What is the order ID of the most recent order?
+```{sql, connection=dbcon}
+SELECT OrderID
+FROM Orders
+ORDER BY STRFTIME('%Y-%m-%d', OrderDate) DESC
+LIMIT 1;
+```
+
+5. What are the total number of unique orders delivered by each shipper, ordered alphabetically by shipper name?
+```{sql, connection=dbcon}
+SELECT s.ShipperName
+      ,COUNT(DISTINCT o.OrderID) AS UniqueOrdersDelivered
+FROM Orders o
+JOIN Shippers s ON o.ShipperID = s.ShipperID
+GROUP BY s.ShipperName
+ORDER BY s.ShipperName;
+```
+
+6. How many employees never worked with a single customer (i.e., they appear in the Employees table but not in the Orders table)?
+```{sql, connection=dbcon}
+SELECT COUNT(e.EmployeeID) AS EmployeesWithoutOrders
+FROM Employees e
+LEFT JOIN Orders o ON e.EmployeeID = o.EmployeeID
+WHERE o.EmployeeID IS NULL;
+```
+
+7. How many products contain "Louisiana" at the beginning of the name of the product?
+```{sql, connection=dbcon}
+SELECT COUNT(ProductID) AS LouisianaProducts
+FROM Products
+WHERE ProductName LIKE 'Louisiana%';
+```
+
+8. What is the total number of distinct countries to which at least one order was shipped?
+```{sql, connection=dbcon}
+SELECT COUNT(DISTINCT c.Country) AS DistinctOrderCountries
+FROM Customers c
+JOIN Orders o ON c.CustomerID = o.CustomerID;
+```
+
+9. What is the total amount (in terms of revenue) as well as the total number of orders sold by each employee?
+```{sql, connection=dbcon}
+SELECT e.FirstName
+      ,e.LastName
+      ,SUM(od.Quantity * p.Price) AS TotalSales
+      ,COUNT(DISTINCT o.OrderID) AS TotalOrders
+FROM Employees e
+JOIN Orders o ON e.EmployeeID = o.EmployeeID
+JOIN OrderDetails od ON o.OrderID = od.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+GROUP BY e.EmployeeID;
+```
+
+10. Which supplier sells the least number of products and supplies at least one product?
+```{sql, connection=dbcon}
+SELECT s.SupplierName
+      ,COUNT(p.ProductID) AS ProductCount
+FROM Suppliers s
+JOIN Products p ON s.SupplierID = p.SupplierID
+GROUP BY s.SupplierName
+ORDER BY ProductCount ASC
+LIMIT 1;
+```
+
+11. Which product was ordered most often by different customers?
+```{sql, connection=dbcon}
+SELECT p.ProductName
+      ,COUNT(DISTINCT o.CustomerID) AS CustomerCount
+FROM Products p
+JOIN OrderDetails od ON p.ProductID = od.ProductID
+JOIN Orders o ON od.OrderID = o.OrderID
+GROUP BY p.ProductName
+ORDER BY CustomerCount DESC
+LIMIT 1;
+```
+
+12. Which product has the most number of units sold?
+```{sql, connection=dbcon}
+SELECT p.ProductName
+      ,SUM(od.Quantity) AS TotalQuantitySold
+FROM Products p
+JOIN OrderDetails od ON p.ProductID = od.ProductID
+GROUP BY p.ProductName
+ORDER BY TotalQuantitySold DESC
+LIMIT 1;
+```
+
+13. What is the total amount spent by all customers who do live in either the USA or Canada?
+```{sql, connection=dbcon}
+SELECT SUM(od.Quantity * p.Price) AS TotalSpent
+FROM Orders o
+JOIN OrderDetails od ON o.OrderID = od.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+JOIN Customers c ON o.CustomerID = c.CustomerID
+WHERE c.Country IN ('USA', 'Canada');
+```
+
+14. What is the difference in spending between the country to which the most was sold versus the country to which the least was sold?
+```{sql, connection=dbcon}
+SELECT MAX(TotalSpent) - MIN(TotalSpent) AS SpendingDifference
+FROM (
+    SELECT c.Country, SUM(od.Quantity * p.Price) AS TotalSpent
+    FROM Orders o
+    JOIN OrderDetails od ON o.OrderID = od.OrderID
+    JOIN Products p ON od.ProductID = p.ProductID
+    JOIN Customers c ON o.CustomerID = c.CustomerID
+    GROUP BY c.Country
+);
+```
+
+15. Which country has the most customers?
+```{sql, connection=dbcon}
+SELECT Country
+      ,COUNT(CustomerID) AS CustomerCount
+FROM Customers
+GROUP BY Country
+ORDER BY CustomerCount DESC
+LIMIT 1;
+```
+
+16. Which employee sold the most in terms of "dollar amount" sold?
+```{sql, connection=dbcon}
+SELECT e.FirstName
+      ,e.LastName
+      ,SUM(od.Quantity * p.Price) AS TotalSales
+FROM Employees e
+JOIN Orders o ON e.EmployeeID = o.EmployeeID
+JOIN OrderDetails od ON o.OrderID = od.OrderID
+JOIN Products p ON od.ProductID = p.ProductID
+GROUP BY e.EmployeeID
+ORDER BY TotalSales DESC
+LIMIT 1;
+```
+
+17. Which customers (name and ID) have never bought anything?
+```{sql, connection=dbcon}
+SELECT c.CustomerID
+      ,c.CustomerName
+FROM Customers c
+LEFT JOIN Orders o ON c.CustomerID = o.CustomerID
+WHERE o.CustomerID IS NULL
+LIMIT 10;
+```
+
+18.What is the average price of the products sold by each supplier? List the supplier and the average product price.
+```{sql, connection=dbcon}
+SELECT s.SupplierName
+      ,ROUND(AVG(p.Price), 2) AS AvgProductPrice
+FROM Suppliers s
+JOIN Products p ON s.SupplierID = p.SupplierID
+GROUP BY s.SupplierName;
+LIMIT 10;
+```
+
+19. To which customer was the most recent order sent? List the Order ID, customer name, and country to which the order was shipped.
+```{sql, connection=dbcon}
+SELECT o.OrderID
+      ,c.CustomerName
+      ,c.Country
+FROM Orders o
+JOIN Customers c ON o.CustomerID = c.CustomerID
+ORDER BY STRFTIME('%Y-%m-%d', o.OrderDate) DESC
+LIMIT 1;
+```
+
+20. From how many different (unique) suppliers do the products come from?
+```{sql, connection=dbcon}
+SELECT COUNT(DISTINCT s.SupplierName) AS UniqueSuppliers
+FROM Suppliers s 
+JOIN Products p on s.SupplierID = p.SupplierID;
+```

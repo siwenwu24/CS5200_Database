@@ -1,0 +1,4 @@
+"0","ggplot(revenue_type, aes(x = year, y = total_revenue, fill = sale_type)) +"
+"0","  geom_bar(stat = ""identity"", position = ""dodge"") +"
+"0","  labs(title = ""Revenue by Media Type Over Years"", x = ""Year"", y = ""Revenue"") +"
+"0","  theme_minimal()"

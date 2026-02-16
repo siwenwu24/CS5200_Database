@@ -1,0 +1,9 @@
+"0","best_year <- dbGetQuery(mysql_conn, """
+"0","  SELECT year, ROUND(SUM(revenue), 2) AS total"
+"0","  FROM fact_sales"
+"0","  GROUP BY year"
+"0","  ORDER BY total DESC"
+"0","  LIMIT 1;"")"
+"2","Error in .local(dbObj, ...) : 
+  internal error in RS_DBI_getConnection: corrupt connection handle
+"

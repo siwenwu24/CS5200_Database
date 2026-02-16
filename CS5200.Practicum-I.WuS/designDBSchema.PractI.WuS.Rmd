@@ -1,0 +1,92 @@
+---
+title: "CS5200 Practicum I"
+author: "Siwen Wu"
+Date: "2025-03"
+description: Part B / Design Normalized Database
+output:
+  html_document:
+    df_print: paged
+---
+
+# **Part B: Design of Normalized Database**
+
+## **1. Functional Dependencies**
+$$
+\text{VisitID} \to \text{VisitDate, VisitTime, MealType, PartySize, Genders, WaitTime, Restaurant, ServerEmpID, CustomerName, FoodBill, TipAmount, DiscountApplied, PaymentMethod, OrderedAlcohol, AlcoholBill}
+$$
+
+$$
+\text{CustomerName} \to \text{CustomerPhone, CustomerEmail, LoyaltyMember}
+$$
+
+$$
+\text{ServerEmpID} \to \text{ServerName, StartDateHire, EndDateHire, HourlyRate, ServerBirthDate, ServerTIN}
+$$
+              
+
+## **2. Normalization to 3NF**
+
+### **1. Visit Table**
+**Functional Dependencies:**  
+$$
+\text{visit_id} \to \text{VisitDate, VisitTime, MealType, PartySize, Genders, WaitTime, RestaurantID, ServerEmpID, CustomerID}
+$$
+**3NF Proof:**  
+- **visit_id** is the primary key and uniquely identifies each visit.  
+- No attribute depends on only part of the key (no partial dependencies).  
+- No attribute is dependent on another non-key attribute (no transitive dependencies).  
+
+---
+
+### **2. Customer Table**
+**Functional Dependencies:**
+$$
+\text{CustomerID} \to \text{CustomerName, CustomerPhone, CustomerEmail, LoyaltyMember}
+$$
+**3NF Proof:**  
+- **CustomerID** is the primary key and uniquely identifies each customer.  
+- No partial dependencies (all attributes depend fully on CustomerID).  
+- No transitive dependencies.
+
+---
+
+### **3. Server Table**
+**Functional Dependencies:**  
+$$
+\text{ServerEmpID} \to \text{ServerName, StartDateHire, EndDateHire, HourlyRate, ServerBirthDate, ServerTIN}
+$$
+**3NF Proof:**  
+- **ServerEmpID** is the primary key and uniquely identifies each server.  
+- No partial dependencies.  
+- No transitive dependencies.
+
+---
+
+### **4. Restaurant Table**
+**Functional Dependencies:** 
+$$
+\text{RestaurantID} \to \text{Restaurant}
+$$
+**3NF Proof:**  
+- **RestaurantID** is the primary key and uniquely identifies each restaurant.  
+- No partial dependencies.  
+- No transitive dependencies.
+
+---
+
+### **5. Transaction Table**
+**Functional Dependencies:**  
+$$
+\text{TransactionID} \to \text{VisitID, FoodBill, TipAmount, DiscountApplied, PaymentMethod, OrderedAlcohol, AlcoholBill}
+$$
+**3NF Proof:**  
+- **TransactionID** is the primary key.  
+- Each transaction is uniquely identified by TransactionID.  
+- **VisitID** is a foreign key linking transactions to visits.  
+- No partial or transitive dependencies.
+
+---
+
+
+## **ERD Diagram**
+![ERD](https://drive.google.com/uc?id=1Y9gIN62aqDwxrnGfLKyaGZkodsJoVaSP)

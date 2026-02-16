@@ -1,0 +1,141 @@
+---
+title: "Analyze Sales"
+author: "Siwen Wu"
+subtitle: "CS5200 Practicum I"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+Date: "2025-03"
+---
+
+```{r setup, include=FALSE}
+# Load necessary libraries
+library(RMySQL)
+library(DBI)
+library(knitr)
+library(kableExtra)
+library(dplyr)
+```
+
+
+```{r include=FALSE}
+# Database Connection
+mydb <- dbConnect(
+  RMySQL::MySQL(),
+  dbname = "cs5200",  
+  host = "cs5200-mysql.c9ek446e4076.us-east-2.rds.amazonaws.com",
+  port = 3306,
+  user = "admin",
+  password = "IC2Mz8ciBEpgdOyo810M"
+)
+```
+
+
+## Analysis by Restaurant
+```{r results="asis",echo=FALSE, warning=FALSE, message=FALSE}
+query_r <- "
+SELECT 
+    r.restaurant_id,
+    r.restaurant_name,
+    COUNT(DISTINCT v.visit_id) AS TotalVisits,
+    COUNT(DISTINCT v.customer_id) AS UniqueCustomers,
+    COUNT(DISTINCT CASE WHEN c.loyalty_member = 1 THEN c.customer_id END) AS LoyaltyMembers,
+    SUM(t.food_bill + t.alcohol_bill) AS TotalSpent
+FROM restaurant r
+LEFT JOIN visit v ON r.restaurant_id = v.restaurant_id
+LEFT JOIN customer c ON v.customer_id = c.customer_id
+LEFT JOIN transaction t ON v.visit_id = t.visit_id
+GROUP BY r.restaurant_id, r.restaurant_name
+ORDER BY TotalVisits DESC;
+"
+
+restaurant_data <- dbGetQuery(mydb, query_r)
+
+
+# Format and display table in PDF
+kable(restaurant_data, caption = "Restaurant Analysis",
+      col.names = c("ID", "RestaurantName", "Total Visits", "Unique Customers", "Loyalty Members","Total Revenue"),
+      format = "latex", booktabs = TRUE) %>%
+  kable_styling(latex_options = c("striped", "hold_position")) %>%
+  column_spec(1, width = "0.5cm") %>%
+  column_spec(2, width = "2.8cm") %>%
+  column_spec(3, width = "1.5cm") %>%
+  column_spec(4, width = "2cm") %>%
+  column_spec(5, width = "1.5cm") %>%
+  column_spec(6, width = "1.5cm")
+```
+
+
+## Analysis by Year
+```{r results="asis",echo=FALSE, warning=FALSE, message=FALSE}
+# ---- 2. Analysis by Year ----
+query_y <- "
+SELECT 
+    YEAR(v.visit_date) AS Year,
+    ROUND(SUM(t.food_bill + t.alcohol_bill),2) AS TotalRevenue,
+    ROUND(AVG(t.food_bill + t.alcohol_bill),2) AS AvgPerPartySpent,
+    ROUND(AVG(v.party_size),2) AS AvgPartySize
+FROM visit v
+JOIN transaction t ON v.visit_id = t.visit_id
+GROUP BY YEAR(v.visit_date)
+ORDER BY Year;
+"
+
+yearly_data <- dbGetQuery(mydb, query_y)
+
+kable(yearly_data, caption = "Yearly Revenue Analysis",
+      col.names = c("Year", "Total Revenue", "Avg Per Party Spent", "Avg Party Size"),
+      format = "latex", booktabs = TRUE) %>%
+  kable_styling(latex_options = c("striped", "hold_position")) %>%
+  column_spec(1, width = "1.5cm") %>%
+  column_spec(2, width = "2.5cm") %>%
+  column_spec(3, width = "4cm") %>%
+  column_spec(4, width = "2.5cm")
+```
+
+
+## Trend by Year
+```{r, echo=FALSE}
+plot(
+  yearly_data$Year, 
+  yearly_data$TotalRevenue, 
+  type = "o", 
+  col = "blue", 
+  lwd = 2, 
+  pch = 16,
+  xlab = "Year", 
+  ylab = "Total Revenue ($)", 
+  main = "Total Revenue Trend by Year",
+  ylim = c(0, max(yearly_data$TotalRevenue) * 1.1)
+)
+
+# Add a grid 
+grid()
+
+# Add data labels
+text(
+  x = yearly_data$Year, 
+  y = yearly_data$TotalRevenue, 
+  labels = round(yearly_data$TotalRevenue, 2), 
+  pos = 3, 
+  cex = 0.5
+)
+
+#Add a legend 
+legend(
+  "topleft", 
+  legend = c("Total Revenue"), 
+  col = "blue", 
+  lty = 1, 
+  pch = 16
+)
+```
+
+
+```{r,include=FALSE}
+# Disconnect from database
+if (!is.null(mydb)) {
+  dbDisconnect(mydb)
+}
+```

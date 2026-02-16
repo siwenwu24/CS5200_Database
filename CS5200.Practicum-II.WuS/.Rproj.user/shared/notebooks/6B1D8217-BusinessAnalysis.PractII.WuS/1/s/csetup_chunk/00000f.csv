@@ -1,0 +1,6 @@
+"0","# Load necessary libraries"
+"0","library(DBI)"
+"0","library(RMySQL)"
+"0","library(ggplot2)"
+"0","library(knitr)"
+"0","library(kableExtra)"

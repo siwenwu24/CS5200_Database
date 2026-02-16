@@ -1,0 +1,5 @@
+"0","ggplot(customer_dist, aes(x = country, y = num_customers, fill = type)) +"
+"0","  geom_bar(stat = ""identity"") +"
+"0","  labs(title = ""Customer Type Preference by Country"", x = ""Country"", y = ""Number of Customers"") +"
+"0","  theme_minimal() +"
+"0","  theme(axis.text.x = element_text(angle = 45, hjust = 1))"

@@ -1,0 +1,183 @@
+---
+title: "Assignment / Explore Query Planning and Indexing"
+author: "Siwen Wu"
+date: "Spring 2025"
+output:
+  pdf_document: default
+  html_notebook: default
+---
+
+
+## Connect Database
+```{r connectDatabase, echo=TRUE}
+# Load necessary library
+library(DBI)
+library(RSQLite)
+
+# Connect to the Sakila database
+con <- dbConnect(RSQLite::SQLite(), "sakila.db")
+
+# Test connection
+test_query <- "SELECT * FROM film LIMIT 5;"
+test_result <- dbGetQuery(con, test_query)
+print(test_result)
+```
+
+
+## Question 1
+```{r question1, echo=TRUE}
+
+# Retrieve the list of indexes in the database
+existing_indexes <- dbGetQuery(con, "PRAGMA index_list('film');")
+print(existing_indexes)
+
+# Drop user-defined index if there's any
+if (nrow(existing_indexes) > 0) {
+  for (i in 1:nrow(existing_indexes)) {
+    index_name <- existing_indexes$name[i]
+    dbExecute(con, paste("DROP INDEX IF EXISTS", index_name))
+  }
+}
+
+# Query to count the number of films per rating.
+query_q1 <- "
+SELECT rating AS FilmRating,
+       COUNT(*) AS FilmCount
+FROM film
+GROUP BY rating
+"
+# Execute the query.
+result <- dbGetQuery(con, query_q1)
+
+# Print the results.
+print(result)
+```
+
+
+
+
+## Question 2
+```{r question2, echo=TRUE}
+# Use EXPLAIN QUERY PLAN to get the execution plan for the query in (1)
+plan_q1 <- dbGetQuery(
+  con,
+  paste("EXPLAIN QUERY PLAN", query_q1)
+)
+
+# Print the query plan
+print(plan_q1)
+```
+
+
+## Question 3
+```{r question3, echo=TRUE}
+# Query to retrieve film details for "ZORRO ARK"
+zorro_query <- "
+  SELECT title, length, rental_rate, release_year
+  FROM film
+  WHERE title = 'ZORRO ARK';
+"
+
+# Execute the query and display the result
+zorro_result <- dbGetQuery(con, zorro_query)
+print(zorro_result)
+```
+
+## Question 4
+```{r question4, echo=TRUE}
+# Display the query plan for the "ZORRO ARK" query
+zorro_query_plan <- dbGetQuery(con, paste("EXPLAIN QUERY PLAN", zorro_query))
+print(zorro_query_plan)
+```
+
+## Question 5
+```{r question5, echo=TRUE}
+# Create an index on the TITLE column in the FILM table
+dbExecute(con, "CREATE INDEX IF NOT EXISTS TitleIndex ON film(title);")
+```
+
+
+## Question 6
+```{r question6, echo=TRUE}
+# Re-run the query for "ZORRO ARK" after creating the index
+zorro_result <- dbGetQuery(con, zorro_query)
+print(zorro_result)
+# Display the new query plan 
+zorro_query_plan <- dbGetQuery(con, paste("EXPLAIN QUERY PLAN", zorro_query))
+print(zorro_query_plan)
+```
+
+
+## Question 7
+The query plans in 4 and 6 are not the same.
+
+In 4: The plan shows a full table scan, meaning SQLite examined every row in the film table to find "ZORRO ARK". This indicates that no index was used.
+
+In 6:After creating the TitleIndex, the plan shows a search operation. This indicates that SQLite used the index to directly locate the row, avoiding a full table scan.
+
+
+## Question 8
+```{r question8, echo=TRUE}
+# --- Step 1: Drop the index to simulate running the query without the index ---
+dbExecute(con, "DROP INDEX IF EXISTS TitleIndex;")
+
+# Measure execution time without the index
+start_time_no_index <- Sys.time()
+zorro_result_no_index <- dbGetQuery(con, zorro_query)
+end_time_no_index <- Sys.time()
+execution_time_no_index <- end_time_no_index - start_time_no_index
+print(paste("Execution time without index:", execution_time_no_index))
+
+# --- Step 2: Create the index on the TITLE column in the FILM table ---
+dbExecute(con, "CREATE INDEX IF NOT EXISTS TitleIndex ON film(title);")
+
+# Measure execution time with the index
+start_time_with_index <- Sys.time()
+zorro_result_with_index <- dbGetQuery(con, zorro_query)
+end_time_with_index <- Sys.time()
+execution_time_with_index <- end_time_with_index - start_time_with_index
+print(paste("Execution time with index:", execution_time_with_index))
+```
+The query took approximately 0.00467 seconds without the index and 0.00312 seconds with the index—about a 33% improvement.
+
+Without the index, SQLite performs a full table scan.
+With the index, it directly locates the desired row.
+This improvement demonstrates the benefit of indexing, as it allows the database to retrieve data more efficiently.
+
+
+## Question 9
+```{r question9, echo=TRUE}
+query_wil <- "
+SELECT a.first_name || ' ' || a.last_name AS Name,
+       COUNT(b.film_id) AS FilmCount
+FROM actor a
+JOIN film_actor b ON a.actor_id = b.actor_id
+WHERE UPPER(a.last_name) LIKE 'WIL%'
+GROUP BY a.actor_id
+"
+
+# Execute the query and print the results
+result_wil <- dbGetQuery(con, query_wil)
+print(result_wil)
+```
+
+
+## Question 10
+```{r question10, echo=TRUE}
+# Display the query plan for the "WIL" query
+plan_wil <- dbGetQuery(con, paste("EXPLAIN QUERY PLAN", query_wil))
+print(plan_wil)
+```
+No, it doesn’t. The index is on film.title, but this query filters on actor.last_name. 
+Also, because the query uses LIKE with a wildcard, SQLite can’t optimize it with the existing index. It defaults to a full scan since the index cannot optimize this type of search.
+
+
+
+
+
+
+
+
+
+
+

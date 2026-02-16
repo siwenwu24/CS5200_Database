@@ -1,0 +1,256 @@
+---
+title: 'ASSIGNMENT 12.1: Explore Data Warehouses'
+author: "Yachen Wang (Mason)"
+date: "Fall 2024 Semester"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+---
+
+##### Sources Acknowledgement: I've used ChatGPT to refine my answers for Question 1 & 2 and the visualizations for Question 5.
+
+# Question 1
+
+### Use of Fact Tables and Star Schemas in Data Warehouses
+**Fact Tables**:
+  
+  - Fact tables are the core of the star schema in a data warehouse. They are heavily populated with quantitative, aggregated, or pre-computed data that represents "facts" or measurable events (e.g., sales, rentals, revenue).
+  
+  - Fact tables often join data from multiple operational tables during the ETL (Extract, Transform, Load) process and contain aggregated data to support quick retrieval.
+  
+  - Example: A fact table in a sales data warehouse might pre-compute total sales per region for a given time period. Queries like “What are the sales for each region for each quarter last year?” are fast because the data is already aggregated, avoiding the need for runtime computations.
+
+
+**Star Schema**:
+  
+  - A star schema consists of a single fact table at the center, connected to multiple dimension tables. This design is optimized for OLAP (Online Analytical Processing) and decision support systems.
+
+  - Benefits of star schemas include:
+    - Streamlined access: Simplifies queries for OLAP by minimizing complex joins.
+    - Pre-computed data: Speeds up analytical queries since facts (e.g., totals, averages) are aggregated during ETL.
+    - Selective redundancy: Allows faster queries by avoiding normalization and reducing the need for joins.
+
+  - Example Query: A query like "What were the total sales per region in the last quarter?" only needs to retrieve data from the fact table and a few columns in dimension tables, making it quick and efficient.
+
+### Transactional Databases and OLAP
+
+**Transactional Databases**:
+  
+  - Transactional databases are designed for OLTP (Online Transaction Processing), where the focus is on high-frequency inserts, updates, and deletes (e.g., recording sales, updating inventory).
+  - These databases are normalized to reduce redundancy and maintain data consistency.
+
+**Why OLAP Doesn’t Fit Well in Transactional Databases**:
+  
+  - Performance Bottlenecks: Analytical queries like GROUP BY and SUM require scanning and aggregating large amounts of data, which slows down real-time transactional operations.
+  - Normalization Issues: OLTP systems are heavily normalized (e.g., third normal form), requiring multiple joins that hinder performance for analytics.
+  - No Pre-Computed Data: Aggregations are done at runtime, making complex queries inefficient, especially with large datasets.
+
+**Conclusion**: 
+
+  - While transactional databases can technically house OLAP workloads, it’s impractical. Data warehouses, with pre-computed fact tables and star schemas, are much more optimized for analytics and decision support.
+
+### Relational Databases with Star Schemas vs. NoSQL
+
+**Why Relational Databases with Star Schemas?**
+  
+  - Schema Enforcement: 
+    - Relational databases enforce a well-defined schema, ensuring structured, consistent data with clear relationships—ideal for data warehousing where integrity is crucial. Star schemas organize data efficiently into fact and dimension tables, simplifying analytics.
+
+  - Pre-Computed Aggregations:
+    - Fact tables in relational databases pre-compute data during ETL, enabling fast OLAP queries.
+    - Dashboards and analytics tools can quickly retrieve data without recalculating totals or averages on the fly.
+  
+  - Tool Integration:
+    - Relational databases integrate seamlessly with BI tools (e.g., Tableau, Power BI) for visualization and decision-making.
+
+**Limitations of NoSQL:**
+
+- Unstructured Data: NoSQL databases like MongoDB or Cassandra excel at handling unstructured or semi-structured data but lack the structured relationships needed for star schemas.
+
+- Query Complexity: NoSQL systems lack standardized query languages like SQL, making complex analytical queries harder to implement.
+
+- Schema-Less Design: While flexible, schema-less designs in NoSQL can lead to inconsistencies and inefficiencies for structured data.
+
+# Question 2: Data Warehouse, Data Mart, and Data Lake
+
+**Data Warehouse:**
+
+- A centralized repository for structured data from multiple sources.
+- Optimized for analytics and reporting.
+- Data is cleaned, transformed, and organized into schemas (e.g., star schemas).
+- Example: A bank might use a data warehouse to generate financial reports and analyze customer transactions.
+
+**Data Mart:**
+
+- A subset of a data warehouse, focused on a specific department or business unit.
+- Contains only the data relevant to its intended users.
+- Faster and easier to query compared to a full data warehouse.
+- Example: The sales department might use a data mart to track monthly sales targets and performance metrics.
+
+**Data Lake:**
+
+- A storage repository for raw, unstructured, or semi-structured data.
+- Stores data in its native format for exploration, machine learning, and big data processing.
+- Example: A video streaming platform might store raw user activity logs in a data lake for predictive analytics.
+
+### Video Resource
+[Video: Database vs Data Warehouse vs Data Lake | What is the Difference?](https://www.youtube.com/watch?v=-bSkREem8dM&pp=ygUmZGF0YSB3YXJlaG91c2UgZGF0YSBtYXJ0IGFuZCBkYXRhIGxha2U%3D)
+
+
+# Question 3: Fact Table Design for Sakila Database
+
+### Analytics Problem
+My goal here is to analyze **rental revenue trends over time** and **staff performance**, which can help optimize operations and staffing decisions.
+
+### Fact Table: Rental Facts
+| Column Name    | Type        | Description                           |
+|----------------|-------------|---------------------------------------|
+| rental_id      | INTEGER     | Primary key linking to rental table  |
+| rental_date    | TIMESTAMP   | Date of rental (time dimension)      |
+| staff_id       | INTEGER     | Staff handling the rental (dimension)|
+| customer_id    | INTEGER     | Customer renting the movie (dimension)|
+| revenue        | NUMERIC(5,2)| Rental revenue                       |
+| rental_duration| INTEGER     | Duration of the rental in days       |
+
+#### Justification
+
+- Time-Series Analysis:
+  - The **rental_date** column allows aggregating revenue by time periods (e.g., weeks, months, years) for trend analysis.
+
+- Performance Measurement:
+  - **staff_id** enables tracking of staff productivity and identifying top performers.
+  - **customer_id** helps evaluate customer behavior and frequency of rentals.
+
+- Revenue Tracking:
+  - The **revenue** column supports calculating total and average rental revenue over specific timeframes.
+
+The Rental Facts table would link to the following dimension tables:
+
+  - Staff: **staff_id** connects to the staff table to provide information about employees.
+  - Customer: **customer_id** links to the customer table to analyze customer profiles and behavior.
+  - Time: **rental_date** acts as the time dimension for trends and seasonal analysis.
+
+# Question 4: Creating and Populating the Fact Table in SQLite
+
+```{r}
+# Eventually I chose a "One Big Table" design for simplicity, including all necessary data 
+# (keys and metrics) in the RentalFacts table. While more flexible dimension tables 
+# (e.g., for Staff, Customer, and Time) could be used, this approach avoids joins 
+# and is sufficient for the current analytics goals.
+
+# Load required libraries
+library(DBI)
+library(RSQLite)
+
+# Connect to the original Sakila database
+sakila_conn <- dbConnect(RSQLite::SQLite(), "sakila.db")
+
+# Connect to the new OLAP database
+olap_conn <- dbConnect(RSQLite::SQLite(), "SakilaOLAP.db")
+
+# Fetch data from sakila.db
+rental_data <- dbGetQuery(sakila_conn, "
+  SELECT 
+    r.rental_id,
+    r.rental_date,
+    r.staff_id,
+    r.customer_id,
+    p.amount AS revenue,
+    julianday(r.return_date) - julianday(r.rental_date) AS rental_duration
+  FROM rental r
+  JOIN payment p ON r.rental_id = p.rental_id
+  WHERE r.return_date IS NOT NULL;
+")
+
+# Insert data into SakilaOLAP.db
+
+# Drop the RentalFacts table if it exists (for re-run purposes)
+dbExecute(olap_conn, "DROP TABLE IF EXISTS RentalFacts;")
+
+# Create the RentalFacts table
+dbExecute(olap_conn, "
+  CREATE TABLE RentalFacts (
+    rental_id INTEGER PRIMARY KEY,
+    rental_date TIMESTAMP,
+    staff_id INTEGER,
+    customer_id INTEGER,
+    revenue NUMERIC(5,2),
+    rental_duration INTEGER
+  );
+")
+
+# Write data to the RentalFacts table
+dbWriteTable(olap_conn, "RentalFacts", rental_data, append = TRUE, row.names = FALSE)
+
+# Verify the data in RentalFacts table
+dbGetQuery(olap_conn, "SELECT * FROM RentalFacts LIMIT 5;")
+```
+
+
+# Question 5: Analytics Question and Visualization
+
+### Question: What is the revenue generated by each staff member for each month?
+```{r}
+# Query to calculate revenue by staff and month
+result_staff_month <- dbGetQuery(olap_conn, "
+  SELECT strftime('%Y-%m', rental_date) AS month, staff_id, 
+         SUM(revenue) AS total_revenue
+  FROM RentalFacts
+  GROUP BY month, staff_id
+  ORDER BY month, total_revenue DESC;
+")
+
+# Display the result
+print(result_staff_month)
+
+library(ggplot2)
+
+# Visualization
+ggplot(result_staff_month, aes(x = month, y = total_revenue, fill = factor(staff_id))) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Monthly Revenue by Staff", x = "Month", y = "Total Revenue", fill = "Staff ID") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+### Question: What percentage of total revenue does each staff member contribute annually?
+```{r}
+# Query to calculate the percentage contribution of revenue by staff annually
+result_staff_revenue_pct <- dbGetQuery(olap_conn, "
+  SELECT strftime('%Y', rental_date) AS year, 
+         staff_id, 
+         SUM(revenue) AS total_revenue,
+         ROUND(SUM(revenue) * 100.0 / (
+           SELECT SUM(revenue) 
+           FROM RentalFacts 
+           WHERE strftime('%Y', rental_date) = strftime('%Y', RentalFacts.rental_date)
+         ), 2) AS revenue_percentage
+  FROM RentalFacts
+  GROUP BY year, staff_id
+  ORDER BY year, revenue_percentage DESC;
+")
+
+# Display the result
+print(result_staff_revenue_pct)
+
+# Visualization
+ggplot(result_staff_revenue_pct, aes(x = year, y = revenue_percentage, fill = factor(staff_id))) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(
+    title = "Percentage Revenue Contribution by Staff Annually",
+    x = "Year",
+    y = "Revenue Contribution (%)",
+    fill = "Staff ID"
+  ) +
+  theme_minimal()
+```
+
+
+
+```{r}
+# Disconnect the databases
+dbDisconnect(sakila_conn)
+dbDisconnect(olap_conn)
+```
+

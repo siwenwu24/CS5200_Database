@@ -1,0 +1,51 @@
+---
+title: "Working with Tabular Data"
+author: "Wu, Siwen"
+date: "2025-01-14"
+output:
+  html_document:
+    df_print: paged
+subtitle: Analysis of Wines
+---
+
+```{r, echo=FALSE, include=FALSE}
+# Load the required library for reading CSV files
+library(readr)
+
+# Load the CSV file into a dataframe
+# Load file from url
+df.wines <- read_csv("whitewines.csv")
+
+# Convert relevant columns to numeric for calculations
+df.wines$alcohol <- as.numeric(df.wines$alcohol)
+df.wines$`residual sugar` <- as.numeric(df.wines$`residual sugar`)
+
+# Check if the file is loaded correctly by displaying the first few rows
+head(df.wines)
+
+# Perform calculations
+# 1.Total number of wines
+total_wines <- nrow(df.wines)
+# 2.Percentage of wines with alcohol content over 11%
+percent_over_11 <- mean(df.wines$alcohol > 11) * 100
+# 3.Highest alcohol content among all wines
+max_alcohol <- max(df.wines$alcohol)
+```
+
+### Analysis of Wines
+There are a total of `r total_wines` wines in this data set.  
+`r round(percent_over_11, 1)`% of the wines have an alcohol content over 11%.  
+The highest alcohol content of any wine is `r round(max_alcohol, 1)`%.
+
+The scatter plot below illustrates the correlation between alcohol and sugar content.
+```{r, echo=FALSE}
+# create scatter plot
+plot(df.wines$`residual sugar`, df.wines$alcohol,
+     xlab = "Sugar",
+     ylab = "Alcohol",
+     main = "Sugar vs Alcohol Content",
+     col = "black", pch = 1,
+     col.main = "blue")
+```
+
+

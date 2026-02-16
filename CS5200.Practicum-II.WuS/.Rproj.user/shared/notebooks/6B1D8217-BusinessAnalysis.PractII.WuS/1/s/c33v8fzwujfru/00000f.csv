@@ -1,0 +1,8 @@
+"0","customer_dist <- dbGetQuery(mysql_conn, """
+"0","  SELECT country, type, COUNT(*) AS num_customers"
+"0","  FROM dim_customer"
+"0","  GROUP BY country, type"
+"0","  ORDER BY country;"")"
+"0",""
+"0","kable(customer_dist, caption = ""Customer Count by Country and Media Type"") %>%"
+"0","  kable_styling(bootstrap_options = c(""striped"", ""hover""), full_width = FALSE)"

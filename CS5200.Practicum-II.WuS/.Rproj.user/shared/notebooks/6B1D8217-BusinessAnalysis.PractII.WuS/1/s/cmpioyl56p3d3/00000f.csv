@@ -1,0 +1,7 @@
+"0","# Retrieve min and max years for labeling and filtering"
+"0","range_years <- dbGetQuery(mysql_conn, """
+"0","  SELECT MIN(year) AS min_year, MAX(year) AS max_year FROM fact_sales"
+"0","  WHERE year IS NOT NULL;"")"
+"2","Error in .local(dbObj, ...) : 
+  internal error in RS_DBI_getConnection: corrupt connection handle
+"

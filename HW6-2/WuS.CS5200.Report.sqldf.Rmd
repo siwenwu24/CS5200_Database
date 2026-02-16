@@ -1,0 +1,115 @@
+---
+title: "ASSIGNMENT 06.2: Query Tabular Data with SQL"
+author: "Siwen Wu"
+date: "2025-02-18"
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r setup, echo=FALSE, warning=FALSE, message=FALSE}
+# Load necessary libraries
+library(sqldf)      # SQL queries on data frames
+library(knitr)      # Formatting tables
+library(kableExtra) # Provides kable_styling()
+
+# Load the dataset
+diabetes_data <- read.csv("diabetes_data.csv")
+
+
+# ======== Analysis of Patient Data ========
+
+# SQL Query for Analysis of Patient Data
+analysis_of_patient_data <- sqldf("
+    SELECT 
+        COUNT(*) AS total_patients,
+        ROUND(AVG(Age), 1) AS avg_age_overall,
+        ROUND(AVG(CASE WHEN Sex = 0 THEN Age END), 1) AS avg_age_male,
+        ROUND(AVG(CASE WHEN Sex = 1 THEN Age END), 1) AS avg_age_female,
+        ROUND((SUM(CASE WHEN Fruits = 1 AND Veggies = 1 THEN 1 ELSE 0 END) * 100.0) / COUNT(*), 1) AS percent_fruit_veggie,
+        ROUND((SUM(Smoker) * 100.0) / COUNT(*), 1) AS percent_smokers,
+        ROUND((SUM(CASE WHEN CAST(BMI AS FLOAT) > 26 AND PhysActivity = 0 THEN 1 ELSE 0 END) * 100.0) / COUNT(*), 1) AS percent_no_activity_high_BMI
+    FROM diabetes_data;
+")
+
+# Print the results
+```{r, echo=FALSE, results='asis'}
+# Function to bold numbers
+bold <- function(value) {
+  paste0("**", value, "**")
+}
+
+# Print section title
+cat("### **Analysis of Patient Data**  \n\n")  
+
+# Print results in Markdown format
+cat(paste0(
+    "The dataset has ", bold(analysis_of_patient_data$total_patients), 
+    " patient records. Males were coded in the data as 0 while females were coded as 1.  \n",
+    
+    "The mean age for all patients was ", bold(analysis_of_patient_data$avg_age_overall), 
+    " years (female ", bold(analysis_of_patient_data$avg_age_female), 
+    ", male ", bold(analysis_of_patient_data$avg_age_male), ").  \n",
+    
+    bold(analysis_of_patient_data$percent_fruit_veggie), 
+    "% of all patients reported eating both fruits and vegetables.  \n",
+    
+    bold(analysis_of_patient_data$percent_smokers), 
+    "% of all patients were smokers.  \n",
+    
+    bold(analysis_of_patient_data$percent_no_activity_high_BMI), 
+    "% of all patients with a BMI over 26 did not report any physical activity.  \n\n"
+))
+
+
+
+# ======== Summary of Health Characteristics ========
+
+# Query: Compute health-related statistics grouped by gender
+
+# Step 1: 
+# Compute BMI mean and standard deviation separately
+bmi_stats <- sqldf("
+    SELECT 
+        AVG(BMI) AS mean_BMI, 
+        SQRT(AVG((BMI - (SELECT AVG(BMI) FROM diabetes_data)) * 
+                 (BMI - (SELECT AVG(BMI) FROM diabetes_data)))) AS std_BMI
+    FROM diabetes_data
+")
+
+# Extract computed values from the dataframe
+mean_BMI <- bmi_stats$mean_BMI
+std_BMI <- bmi_stats$std_BMI
+threshold_BMI <- mean_BMI + 2 * std_BMI  # Compute BMI threshold (mean + 2 standard deviations)
+
+
+# Step 2: Query health statistics
+health_summary <- sqldf(sprintf("
+    SELECT 
+        Sex,
+        ROUND(AVG(Age), 1) AS avg_age,
+        ROUND(100.0 * SUM(Diabetes) / COUNT(*), 1) AS percent_diabetes,
+        ROUND(100.0 * SUM(HighChol) / COUNT(*), 1) AS percent_high_cholesterol,
+        ROUND(100.0 * SUM(CASE WHEN BMI > %.2f THEN 1 ELSE 0 END) / COUNT(*), 1) AS percent_high_BMI,
+        ROUND(100.0 * SUM(CASE WHEN PhysActivity = 0 THEN 1 ELSE 0 END) / COUNT(*), 1) AS percent_no_physical_activity,
+        ROUND(100.0 * SUM(HighBP) / COUNT(*), 1) AS percent_high_BP
+    FROM diabetes_data
+    GROUP BY Sex
+", threshold_BMI))  # Insert threshold_BMI dynamically into SQL query
+
+# Rename column headers for clarity
+colnames(health_summary) <- c("Gender", "Avg Age", "Diabetes (%)", "High Chol (%)", 
+                              "High BMI (%)", "No Physical Activity (%)", "High BP (%)")
+
+
+# Step 3: Print the results
+```{r, echo=FALSE, results='asis'}
+
+# Print section title
+cat("\n\n")
+cat("### **Summary of Health Characteristics**  \n\n")  
+
+# Print the summary table
+kable(health_summary) %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+
